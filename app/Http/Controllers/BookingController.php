@@ -39,45 +39,21 @@ class BookingController extends Controller
 
     public function store(Request $request)
     {
-        $customer = Http::get('http://127.0.0.1:8001/api/customers/' . $request->customer_id);
-
-        if ($customer->failed()) {
-            return response()->json([
-                'message' => 'Customer not found'
-            ], 404);
-        }
-
-        $room = Http::get('http://127.0.0.1:8002/api/rooms/' . $request->room_id);
-
-        if ($room->failed()) {
-            return response()->json([
-                'message' => 'Room not found'
-            ], 404);
-        }
-
-        if ($room->json('status') !== 'available') {
-            return response()->json([
-                'message' => 'Room is not available'
-            ], 400);
-        }
-
         $booking = Booking::create([
             'customer_id' => $request->customer_id,
             'room_id' => $request->room_id,
             'checkin_date' => $request->checkin_date,
             'checkout_date' => $request->checkout_date,
             'total_price' => $request->total_price,
-            'status' => $request->status ?? 'confirmed',
+            'status' => 'pending',
         ]);
 
-        Http::put('http://127.0.0.1:8002/api/rooms/' . $request->room_id, [
-            'status' => 'booked'
-        ]);
+        \App\Jobs\ProcessRoomReservationJob::dispatch($booking->id, $request->room_id)->onQueue('room_queue');
 
         return response()->json([
-            'message' => 'Booking created successfully',
+            'message' => 'Booking is pending and being processed asynchronously.',
             'data' => $booking
-        ], 201);
+        ], 202);
     }
     public function update(Request $request, $id)
     {
@@ -128,7 +104,7 @@ class BookingController extends Controller
             ], 404);
         }
 
-        $room = Http::get('http://127.0.0.1:8002/api/rooms/' . $booking->room_id);
+        $room = Http::get('http://room-nginx/api/rooms/' . $booking->room_id);
 
         if ($room->failed()) {
             return response()->json([
@@ -152,7 +128,7 @@ class BookingController extends Controller
             ], 404);
         }
 
-        $customer = Http::get('http://127.0.0.1:8001/api/customers/' . $booking->customer_id);
+        $customer = Http::get('http://customer-nginx/api/customers/' . $booking->customer_id);
 
         if ($customer->failed()) {
             return response()->json([
@@ -173,9 +149,9 @@ class BookingController extends Controller
         return response()->json(['message' => 'Booking not found'], 404);
     }
 
-    $customer = Http::get('http://127.0.0.1:8001/api/customers/' . $booking->customer_id);
-    $room = Http::get('http://127.0.0.1:8002/api/rooms/' . $booking->room_id);
-
+   $customer = Http::get('http://customer-nginx/api/customers/' . $booking->customer_id);
+   $room = Http::get('http://room-nginx/api/rooms/' . $booking->room_id);
+   
     return response()->json([
         'booking' => $booking,
         'customer' => $customer->json(),
